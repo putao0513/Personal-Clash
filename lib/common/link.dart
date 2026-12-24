@@ -9,6 +9,9 @@ import 'constant.dart';
 import 'protocol.dart';
 import 'string.dart';
 
+bool _isInstallScheme(String scheme) =>
+    protocolSchemes.contains(scheme) || scheme == 'personalclash';
+
 String? profileUrlFromQrCodes(Iterable<String?> values) {
   for (final value in values) {
     final text = value?.trim();
@@ -19,7 +22,7 @@ String? profileUrlFromQrCodes(Iterable<String?> values) {
       return text;
     }
     final uri = Uri.tryParse(text);
-    if (uri == null || !protocolSchemes.contains(uri.scheme)) {
+    if (uri == null || !_isInstallScheme(uri.scheme)) {
       continue;
     }
     final url = _installConfigUrl(uri);
@@ -99,7 +102,7 @@ class LinkManager {
   }
 
   void _handle(Uri uri, Function(String url) installConfigCallBack) {
-    if (!protocolSchemes.contains(uri.scheme)) {
+    if (!_isInstallScheme(uri.scheme)) {
       return;
     }
 

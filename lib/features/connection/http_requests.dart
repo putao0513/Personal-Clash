@@ -306,6 +306,11 @@ class HttpRequestRow extends StatelessWidget {
     final secondary = colorScheme.onSurfaceVariant;
     final status = exchange.status;
     final mark = exchangeMark(appLocalizations, exchange);
+    final sourceApp = switch (exchange.app) {
+      final app? when app.process.isNotEmpty => app.process,
+      final app? when app.uid != null => appLocalizations.processUid(app.uid!),
+      _ => appLocalizations.unknown,
+    };
     final (statusText, statusColor) = switch (exchange) {
       _ when status > 0 => (
         '$status',
@@ -335,6 +340,7 @@ class HttpRequestRow extends StatelessWidget {
           underTitle: true,
           text: exchange.host,
           labels: [
+            RecordLabel(label: sourceApp),
             RecordLabel(label: httpMillisText(exchange.duration)),
             if (mark != null) RecordLabel(label: mark),
           ],

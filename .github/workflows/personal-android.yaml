@@ -1,0 +1,127 @@
+name: Personal Clash Android ARM64
+
+on:
+  push:
+    branches: ['personal/v0.1']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  GO_VERSION: '1.27.3'
+  RUST_VERSION: '1.100.0'
+  CA_BUNDLE: cacert-2026-09-25.pem
+  CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+
+jobs:
+  android:
+    if: github.repository == 'putao0513/Personal-Clash' && github.ref == 'refs/heads/personal/v0.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout pinned submodule revisions
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          rustup target add aarch64-linux-android
+          rustc --version
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28c
+          add-to-path: true
+          link-to-sdk: true
+
+      - name: Android SDK and Linux test dependencies
+        run: |
+          sdkmanager 'platforms;android-37'
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libsecret-1-dev ninja-build
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Fetch and verify upstream CA bundle
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Targeted tests
+        run: |
+          cp pubspec.yaml "$RUNNER_TEMP/personal-pubspec.yaml"
+          trap 'cp "$RUNNER_TEMP/personal-pubspec.yaml" pubspec.yaml' EXIT
+          yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
+          flutter test test/common/link_test.dart test/common/package_test.dart test/features/http_request_feed_test.dart
+
+      - name: Build arm64 experimental APK
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: dart tool/package.dart android --arch arm64 --env pre -v
+
+      - name: Verify APK identity and signature
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find dist -maxdepth 1 -name '*.apk' -type f)
+          test "${#apks[@]}" -eq 1
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+          signer="$(dirname "$aapt")/apksigner"
+          test -x "$aapt" && test -x "$signer"
+          mkdir -p personal-artifact
+          cp "${apks[0]}" personal-artifact/Personal-Clash-V0.1-arm64-dev.apk
+          cd personal-artifact
+          "$aapt" dump badging Personal-Clash-V0.1-arm64-dev.apk | tee APK-info.txt
+          grep -F "package: name='com.putao0513.personalclash.dev'" APK-info.txt
+          grep -F "native-code: 'arm64-v8a'" APK-info.txt
+          "$signer" verify --verbose --print-certs Personal-Clash-V0.1-arm64-dev.apk | tee APK-signature.txt
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+          sha256sum Personal-Clash-V0.1-arm64-dev.apk > SHA256SUMS.txt
+          printf 'Temporary CI debug key; later builds may need uninstall/reinstall.\n' > INSTALL-NOTE.txt
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Personal-Clash-V0.1-ARM64
+          path: personal-artifact/
+          if-no-files-found: error
+          retention-days: 14
