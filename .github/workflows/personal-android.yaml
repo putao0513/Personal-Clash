@@ -61,7 +61,7 @@ jobs:
       - name: Setup Android SDK command-line tools
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
 
       - name: Setup NDK
         uses: nttld/setup-ndk@v1
@@ -75,8 +75,8 @@ jobs:
         run: |
           command -v sdkmanager
           sdkmanager --version
-          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
-          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/37.0.0/aapt"
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libsecret-1-dev ninja-build
 
