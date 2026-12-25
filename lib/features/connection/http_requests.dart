@@ -3,13 +3,18 @@ import 'dart:collection';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/usage.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'connection_filters.dart';
-import 'record_feed.dart';
+import 'mitm_exchange_menu.dart';
 import 'mitm_texts.dart';
+import 'record_feed.dart';
 
 typedef MitmQuery =
     Future<MitmQueryPage> Function({
@@ -36,6 +41,11 @@ extension MitmExchangeSummaryExt on MitmExchangeSummary {
     if (status > 0) '$status',
     error,
     app?.process ?? '',
+    app?.processPath ?? '',
+    if (app?.uid case final uid?) ...[
+      '$uid',
+      currentAppLocalizations.processUid(uid),
+    ],
   ];
 }
 
@@ -43,7 +53,35 @@ extension MitmExchangeSummaryExt on MitmExchangeSummary {
 /// first pass pages through all of them, each later one through what changed
 /// since the pass before.
 class HttpRequestFeed extends RecordFeed<MitmExchangeSummary> {
-  HttpRequestFeed() : super((exchange) => exchange.searchFields);
+  final Map<String, String> _appLabels;
+
+  factory HttpRequestFeed() {
+    final labels = <String, String>{};
+    return HttpRequestFeed._(labels);
+  }
+
+  HttpRequestFeed._(this._appLabels)
+    : super((exchange) {
+        final process = exchange.app?.process ?? '';
+        final label = process.isEmpty ? null : _appLabels[process];
+        return [
+          ...exchange.searchFields,
+          if (label != null && label.isNotEmpty) label,
+        ];
+      });
+
+  void updateAppLabels(Map<String, String> labels) {
+    var changed = false;
+    for (final entry in labels.entries) {
+      if (entry.value.isNotEmpty && _appLabels[entry.key] != entry.value) {
+        _appLabels[entry.key] = entry.value;
+        changed = true;
+      }
+    }
+    if (changed) {
+      invalidateSearch();
+    }
+  }
 
   final _byId = SplayTreeMap<int, MitmExchangeSummary>();
   int? _version;
@@ -214,14 +252,19 @@ HttpFilterController httpFilters() => ConditionFilterController(
   valuesInText: (field) => currentAppLocalizations.httpConditionValuesIn(field),
   conditionTip: () => currentAppLocalizations.httpConditionTip,
   suggestedValuesOf: (field, item) => switch (field) {
-    HttpField.app => [item.app?.process ?? ''],
+    HttpField.app => [
+      if (item.app?.process case final process? when process.isNotEmpty)
+        process
+      else if (item.app?.uid case final uid?)
+        currentAppLocalizations.processUid(uid),
+    ],
     _ => field.valuesOf(item),
   },
 );
 
 /// Every connection's requests in [feed] under the minute they started in,
 /// following the newest.
-class HttpRequestList extends StatelessWidget {
+class HttpRequestList extends ConsumerWidget {
   final HttpRequestFeed feed;
   final HttpFilterController filters;
   final ScrollController scrollController;
@@ -239,9 +282,18 @@ class HttpRequestList extends StatelessWidget {
     this.emptyDescription,
   });
 
+  void _onlyApp(String value) => filters.onlyCondition(
+    RecordCondition(HttpField.app, value, match: ConditionMatch.equals),
+  );
+
+  void _onlyHost(String host) => filters.onlyCondition(
+    RecordCondition(HttpField.host, host, match: ConditionMatch.equals),
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final modules = watchLocalMitmModules(ref);
     return ListenableBuilder(
       listenable: Listenable.merge([feed, filters]),
       builder: (context, _) {
@@ -270,14 +322,17 @@ class HttpRequestList extends StatelessWidget {
           onFollow: () => feed.following = true,
           onHover: (hovered) => feed.hovered = hovered,
           itemBuilder: (exchange) => MemoBuilder(
-            inputs: [exchange, selected, onSelect],
+            inputs: [exchange, selected, onSelect, modules],
             builder: (_) => RecordSelected(
               selected: selected,
               holds: (selected) => selected == exchange.id,
               builder: (context, selected) => HttpRequestRow(
                 exchange: exchange,
                 selected: selected,
+                modules: modules,
                 onPressed: () => onSelect(exchange),
+                onOnlyApp: _onlyApp,
+                onOnlyHost: _onlyHost,
               ),
             ),
           ),
@@ -287,29 +342,76 @@ class HttpRequestList extends StatelessWidget {
   }
 }
 
-class HttpRequestRow extends StatelessWidget {
+class _HttpAppLeading extends StatelessWidget implements ListLeadingSpace {
+  final String packageName;
+  final String method;
+  final double size;
+
+  const _HttpAppLeading({
+    required this.packageName,
+    required this.method,
+    this.size = 40,
+  });
+
+  @override
+  ListLeadingFit leadingFitIn(BuildContext context) =>
+      ListLeadingFit.ink(appIconMarginOf(size));
+
+  @override
+  Widget build(BuildContext context) {
+    if (packageName.isEmpty) {
+      return LabelWell(label: method);
+    }
+    return OwnPackageIcon(
+      packageName: packageName,
+      size: size,
+      builder: (context, icon) => icon != null
+          ? SizedBox.square(dimension: size, child: icon)
+          : LabelWell(label: method),
+    );
+  }
+}
+
+class HttpRequestRow extends ConsumerWidget {
   final MitmExchangeSummary exchange;
   final bool selected;
+  final List<MitmModule> modules;
   final VoidCallback onPressed;
+  final ValueChanged<String>? onOnlyApp;
+  final ValueChanged<String>? onOnlyHost;
 
   const HttpRequestRow({
     super.key,
     required this.exchange,
     required this.onPressed,
     this.selected = false,
+    this.modules = const [],
+    this.onOnlyApp,
+    this.onOnlyHost,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final secondary = colorScheme.onSurfaceVariant;
     final status = exchange.status;
     final mark = exchangeMark(appLocalizations, exchange);
+    final process = exchange.app?.process ?? '';
+    final processPath = exchange.app?.processPath ?? '';
+    final appLabel = process.isEmpty
+        ? null
+        : ref.watch(appLabelProvider(process)).value;
     final sourceApp = switch (exchange.app) {
+      _ when appLabel != null && appLabel.isNotEmpty => appLabel,
       final app? when app.process.isNotEmpty => app.process,
       final app? when app.uid != null => appLocalizations.processUid(app.uid!),
       _ => appLocalizations.unknown,
+    };
+    final appFilterValue = switch (exchange.app) {
+      final app? when app.process.isNotEmpty => app.process,
+      final app? when app.uid != null => appLocalizations.processUid(app.uid!),
+      _ => '',
     };
     final (statusText, statusColor) = switch (exchange) {
       _ when status > 0 => (
@@ -324,7 +426,10 @@ class HttpRequestRow extends StatelessWidget {
     };
     final row = DecorationListItem(
       isSelected: selected,
-      leading: LabelWell(label: exchange.method),
+      leading: _HttpAppLeading(
+        packageName: processPath.isNotEmpty ? processPath : process,
+        method: exchange.method,
+      ),
       title: Text(
         exchange.path.isNotEmpty ? exchange.path : exchange.url,
         maxLines: 1,
@@ -340,6 +445,8 @@ class HttpRequestRow extends StatelessWidget {
           underTitle: true,
           text: exchange.host,
           labels: [
+            if (appLabel != null && appLabel.isNotEmpty)
+              RecordLabel(label: exchange.method),
             RecordLabel(label: sourceApp),
             RecordLabel(label: httpMillisText(exchange.duration)),
             if (mark != null) RecordLabel(label: mark),
@@ -369,6 +476,40 @@ class HttpRequestRow extends StatelessWidget {
       ),
       onPressed: onPressed,
     );
-    return selected ? RecordSelectedRow(child: row) : row;
+    final menuItems = [
+      if (onOnlyApp != null && appFilterValue.isNotEmpty)
+        PopupMenuItem(
+          glyph: AppGlyphs.filter,
+          label: appLocalizations.onlyThisApp,
+          onPressed: () => onOnlyApp!(appFilterValue),
+        ),
+      if (onOnlyHost != null && exchange.host.isNotEmpty)
+        PopupMenuItem(
+          glyph: AppGlyphs.filter,
+          label: appLocalizations.onlyThisDomain,
+          onPressed: () => onOnlyHost!(exchange.host),
+        ),
+      if (exchange.host.isNotEmpty)
+        copyMenuItem(
+          appLocalizations.copyHost,
+          exchange.host,
+          section: const PopupMenuSection(),
+        ),
+      ...mitmExchangeMenuItems(
+        context,
+        ref,
+        url: exchange.url,
+        pending: exchange.pending,
+        status: exchange.status,
+        responseSize: exchange.responseSize,
+        modules: modules,
+        load: () =>
+            ref.read(coreHandlerProvider).api.getMitmExchange(exchange.id),
+      ),
+    ];
+    return ContextMenuRegion(
+      menuBuilder: (_) => menuItems,
+      child: selected ? RecordSelectedRow(child: row) : row,
+    );
   }
 }

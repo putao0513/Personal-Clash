@@ -42,6 +42,15 @@ class RecordFeed<T> extends ChangeNotifier {
     notifyListeners();
   }
 
+  @protected
+  void invalidateSearch() {
+    if (!isSearching) {
+      return;
+    }
+    _shown = null;
+    notifyListeners();
+  }
+
   bool get following => _following;
 
   set following(bool following) {

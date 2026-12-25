@@ -48,6 +48,8 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   late final ConnectionsSegmentController _connections;
   late final DnsSegmentController _dns;
   late final HttpSegmentController _http;
+  final _appSelectedKey = ValueNotifier<String?>(null);
+  final _appSelectedSummary = ValueNotifier<AppCaptureSummary?>(null);
   ProviderSubscription<bool>? _httpVisibilitySubscription;
 
   var _query = '';
@@ -116,6 +118,8 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     _connections.dispose();
     _dns.dispose();
     _http.dispose();
+    _appSelectedKey.dispose();
+    _appSelectedSummary.dispose();
     super.dispose();
   }
 
@@ -128,7 +132,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   @override
   Future<void> poll(PollGuard isCurrent) async {
     _connections.poll();
-    if (_segment == RequestsSegment.http) {
+    if (_segment == RequestsSegment.http || _segment == RequestsSegment.apps) {
       await _http.poll();
     }
   }
@@ -142,6 +146,9 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     switch (segment) {
       case RequestsSegment.http:
         unawaited(_http.poll());
+      case RequestsSegment.apps:
+        unawaited(_http.poll());
+        _connections.catchUpIfBehind();
       case _:
         _catchUpShown();
     }
@@ -159,6 +166,8 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   void _catchUpShown() {
     switch (_segment) {
       case RequestsSegment.connections:
+        _connections.catchUpIfBehind();
+      case RequestsSegment.apps:
         _connections.catchUpIfBehind();
       case RequestsSegment.dns:
         _dns.catchUpIfBehind();
@@ -182,11 +191,90 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     switch (_segment) {
       case RequestsSegment.connections:
         _connections.search(_query);
+      case RequestsSegment.apps:
+        setState(() {});
       case RequestsSegment.dns:
         _dns.search(_query);
       case RequestsSegment.http:
         _http.search(_query);
     }
+  }
+
+  void _selectApp(AppCaptureSummary summary) {
+    final l = context.appLocalizations;
+    final showsHttp = _showsHttp(ref.read(patchClashConfigProvider));
+    if (ViewScope.isMobileOf(context, listen: false)) {
+      showNestedSheet<void>(
+        context,
+        builder: (sheetContext) => AppDomainDetailSheet(
+          summary: summary,
+          title: summary.fallbackLabel(l),
+          showsHttp: showsHttp,
+          onOpenConnections: (app, host) {
+            SheetProvider.of(sheetContext)?.nestedNavigatorPop?.call();
+            _inspectInConnections(app, host);
+          },
+          onOpenHttp: (app, host) {
+            SheetProvider.of(sheetContext)?.nestedNavigatorPop?.call();
+            _inspectInHttp(app, host);
+          },
+        ),
+      );
+      return;
+    }
+    if (_split && _appSelectedKey.value == summary.key) {
+      _appSelectedKey.value = null;
+      _appSelectedSummary.value = null;
+      return;
+    }
+    _appSelectedKey.value = summary.key;
+    _appSelectedSummary.value = summary;
+  }
+
+  void _inspectInConnections(AppCaptureSummary app, String? host) {
+    final appValue = app.filterValue(context.appLocalizations);
+    if (appValue.isNotEmpty) {
+      _connections.filters.onlyCondition(
+        RecordCondition(
+          ConnectionField.app,
+          appValue,
+          match: ConditionMatch.equals,
+        ),
+      );
+    }
+    if (host != null && host.isNotEmpty && host != 'unknown') {
+      _connections.filters.onlyCondition(
+        RecordCondition(
+          ConnectionField.host,
+          host,
+          match: ConditionMatch.equals,
+        ),
+      );
+    }
+    _pickSegment(RequestsSegment.connections);
+  }
+
+  void _inspectInHttp(AppCaptureSummary app, String? host) {
+    final appValue = app.filterValue(context.appLocalizations);
+    if (appValue.isNotEmpty) {
+      _http.filters.onlyCondition(
+        RecordCondition(
+          HttpField.app,
+          appValue,
+          match: ConditionMatch.equals,
+        ),
+      );
+    }
+    if (host != null && host.isNotEmpty && host != 'unknown') {
+      _http.filters.onlyCondition(
+        RecordCondition(
+          HttpField.host,
+          host,
+          match: ConditionMatch.equals,
+        ),
+      );
+    }
+    _pickSegment(RequestsSegment.http);
   }
 
   void _selectDns(DnsQuery dnsQuery) {
@@ -255,6 +343,10 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     if (kept != RequestsSegment.connections) {
       _connections.clearSelection();
     }
+    if (kept != RequestsSegment.apps) {
+      _appSelectedKey.value = null;
+      _appSelectedSummary.value = null;
+    }
     if (kept != RequestsSegment.dns) {
       _dns.clearSelection();
     }
@@ -265,6 +357,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
 
   bool get _hasSelection => switch (_segment) {
     RequestsSegment.connections => _connections.selected.value != null,
+    RequestsSegment.apps => _appSelectedKey.value != null,
     RequestsSegment.dns => _dns.selected.value != null,
     RequestsSegment.http => _http.selected.value != null,
   };
@@ -302,6 +395,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                 : null,
           ),
         ],
+        RequestsSegment.apps => const <PopupMenuItem>[],
         RequestsSegment.http => const <PopupMenuItem>[],
         RequestsSegment.dns => [
           PopupMenuItem(
@@ -389,6 +483,15 @@ class _RequestsViewState extends ConsumerState<RequestsView>
         controller: _connections,
         scrollController: scrollController,
       ),
+      RequestsSegment.apps => AppDomainSummaryView(
+        log: ref.watch(requestsProvider),
+        httpFeed: _http.feed,
+        readExchanges: () => _http.feed.items,
+        query: _query,
+        scrollController: scrollController,
+        selected: _appSelectedKey,
+        onSelect: _selectApp,
+      ),
       RequestsSegment.http => HttpSegmentList(
         controller: _http,
         scrollController: scrollController,
@@ -462,12 +565,15 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                 rows: _connections.rows,
                 dnsSelected: _dns.selected,
                 httpSelected: _http.selected,
+                appSelected: _appSelectedSummary,
+                showsHttp: showsHttp,
                 detailTitle: connectionDetailTitle(context),
                 top: _headerTop,
                 overview: CaptureOverview(
                   http: _http,
                   filter: switch (_segment) {
-                    RequestsSegment.connections => HostFilter<TrackerInfo>(
+                    RequestsSegment.connections ||
+                    RequestsSegment.apps => HostFilter<TrackerInfo>(
                       _connections.filters,
                       ConnectionField.host,
                     ),
@@ -482,6 +588,8 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                   },
                 ),
                 onOpenConnection: _openConnection,
+                onOpenAppConnections: _inspectInConnections,
+                onOpenAppHttp: _inspectInHttp,
               ),
             )
           : list,
@@ -524,6 +632,10 @@ class _RequestsHeader extends StatelessWidget {
                   RequestsSegment.connections,
                   context.appLocalizations.connections,
                 ),
+                (
+                  RequestsSegment.apps,
+                  context.appLocalizations.app,
+                ),
                 if (showsHttp) (RequestsSegment.http, 'HTTP'),
                 (RequestsSegment.dns, 'DNS'),
               ],
@@ -537,6 +649,7 @@ class _RequestsHeader extends StatelessWidget {
               order: (context) =>
                   connectionOrderButton(context, connectionsFilters),
             ),
+            RequestsSegment.apps => const SizedBox.shrink(),
             RequestsSegment.http => ConditionFilterRow(controller: httpFilters),
             RequestsSegment.dns => ConditionFilterRow(controller: dnsFilters),
           },

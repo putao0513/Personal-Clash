@@ -2,11 +2,11 @@ name: Personal Clash Android ARM64
 
 on:
   push:
-    branches: ['personal/v0.1']
+    branches: ['personal/v0.2']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: personal-android-${{ github.ref }}
@@ -21,7 +21,7 @@ env:
 
 jobs:
   android:
-    if: github.repository == 'putao0513/Personal-Clash' && github.ref == 'refs/heads/personal/v0.1'
+    if: github.repository == 'putao0513/Personal-Clash' && github.ref == 'refs/heads/personal/v0.2'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -49,7 +49,8 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
-          cache: false
+          cache: true
+          cache-dependency-path: concord/crates/tsnet/go/go.sum
 
       - name: Setup Rust
         run: |
@@ -57,6 +58,17 @@ jobs:
           rustup default "$RUST_VERSION"
           rustup target add aarch64-linux-android
           rustc --version
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: personal-android-arm64
+          workspaces: |
+            concord
+            android/core/jni
+            plugins/native/rust
+            services/helper
+          cache-directories: .dart_tool/hooks_runner
 
       - name: Setup Android SDK command-line tools
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
@@ -92,20 +104,79 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Check format
+        run: |
+          dart format --output=none --set-exit-if-changed \
+            lib/common/request.dart \
+            lib/enum/enum.dart \
+            lib/models/connection_query.dart \
+            lib/features/connection/connection.dart \
+            lib/features/connection/record_feed.dart \
+            lib/features/connection/http_requests.dart \
+            lib/features/connection/app_domain_summary.dart \
+            lib/views/connection/http_capture.dart \
+            lib/views/connection/requests.dart \
+            lib/views/connection/requests_detail_pane.dart \
+            test/common/request_test.dart \
+            test/features/http_request_feed_test.dart \
+            test/features/app_domain_summary_test.dart \
+            test/views/requests_http_test.dart
+
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
-      - name: Targeted tests
+      - name: Targeted & lint tests
         run: |
           cp pubspec.yaml "$RUNNER_TEMP/personal-pubspec.yaml"
           trap 'cp "$RUNNER_TEMP/personal-pubspec.yaml" pubspec.yaml' EXIT
           yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
-          flutter test test/common/link_test.dart test/common/package_test.dart test/features/http_request_feed_test.dart
+          flutter test \
+            test/lint \
+            test/common/link_test.dart \
+            test/common/package_test.dart \
+            test/common/request_test.dart \
+            test/features/http_request_feed_test.dart \
+            test/features/app_domain_summary_test.dart \
+            test/views/requests_http_test.dart
 
-      - name: Build arm64 experimental APK
+      - name: Setup Android Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_STORE_PASSWORD" && -n "$SIGNING_KEY_PASSWORD" ]]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/keystore.jks
+            chmod 600 android/app/keystore.jks
+            {
+              printf 'keyAlias=%s\n' "$SIGNING_KEY_ALIAS"
+              printf 'storePassword=%s\n' "$SIGNING_STORE_PASSWORD"
+              printf 'keyPassword=%s\n' "$SIGNING_KEY_PASSWORD"
+            } >> android/local.properties
+            echo "HAS_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compute prerelease tag and versionCode
+        id: ver
+        run: |
+          git fetch --tags --force
+          base_ver=$(awk '/^version:/ {split($2, a, "+"); print a[1]}' pubspec.yaml)
+          max_pre=$(git tag -l "v${base_ver}-pre.*" | sed -E "s/^v${base_ver}-pre\.([0-9]+).*$/\1/" | sort -n | tail -1)
+          next_pre=$(( ${max_pre:-0} + 1 ))
+          tag="v${base_ver}-pre.${next_pre}"
+          build_num=$(( 2026120000 + GITHUB_RUN_NUMBER ))
+          sed -i "s/^version: .*/version: ${base_ver}+${build_num}/" pubspec.yaml
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "base_ver=$base_ver" >> "$GITHUB_OUTPUT"
+          echo "build_num=$build_num" >> "$GITHUB_OUTPUT"
+
+      - name: Build arm64 APK
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: dart tool/package.dart android --arch arm64 --env pre -v
+        run: dart tool/package.dart android --arch arm64 --env pre --tag "${{ steps.ver.outputs.tag }}" -v
 
       - name: Verify APK identity and signature
         run: |
@@ -116,20 +187,46 @@ jobs:
           signer="$(dirname "$aapt")/apksigner"
           test -x "$aapt" && test -x "$signer"
           mkdir -p personal-artifact
-          cp "${apks[0]}" personal-artifact/Personal-Clash-V0.1-arm64-dev.apk
-          cd personal-artifact
-          "$aapt" dump badging Personal-Clash-V0.1-arm64-dev.apk | tee APK-info.txt
-          grep -F "package: name='com.putao0513.personalclash.dev'" APK-info.txt
-          grep -F "native-code: 'arm64-v8a'" APK-info.txt
-          "$signer" verify --verbose --print-certs Personal-Clash-V0.1-arm64-dev.apk | tee APK-signature.txt
-          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
-          sha256sum Personal-Clash-V0.1-arm64-dev.apk > SHA256SUMS.txt
-          printf 'Temporary CI debug key; later builds may need uninstall/reinstall.\n' > INSTALL-NOTE.txt
+          cp "${apks[0]}" "personal-artifact/Personal-Clash-${{ steps.ver.outputs.tag }}-arm64.apk"
+          "$aapt" dump badging "${apks[0]}" | tee personal-artifact/APK-info.txt
+          if [[ "${{ env.HAS_RELEASE_SIGNING }}" == "true" ]]; then
+            grep -F "package: name='com.putao0513.personalclash'" personal-artifact/APK-info.txt
+          else
+            grep -F "package: name='com.putao0513.personalclash.dev'" personal-artifact/APK-info.txt
+          fi
+          grep -F "native-code: 'arm64-v8a'" personal-artifact/APK-info.txt
+          "$signer" verify --verbose --print-certs "${apks[0]}" | tee personal-artifact/APK-signature.txt
+          printf '%s\n' "$GITHUB_SHA" > personal-artifact/source-commit.txt
+          sha256sum "personal-artifact/Personal-Clash-${{ steps.ver.outputs.tag }}-arm64.apk" > personal-artifact/SHA256SUMS.txt
+          cat <<'EOF' > personal-artifact/RELEASE-NOTES.md
+          Personal Clash V0.2 (Android ARM64 Pre-release)
+          - Fixed self-managed release signing (`com.putao0513.personalclash`) for direct in-place upgrades and in-app update checks.
+          - HTTP capture list shows installed app labels & icons, supports searching by app label / UID, and long-press `Only this app` / `Only this domain`.
+          - Added `App` aggregation view (`RequestsSegment.apps`) summarizing connections, rule blocks (`REJECT`), MITM decryption, HTTP rewrites, and traffic per app and domain.
+          EOF
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Personal-Clash-V0.1-ARM64
+          name: Personal-Clash-V0.2-ARM64
           path: personal-artifact/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Pre-release
+        if: env.HAS_RELEASE_SIGNING == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ steps.ver.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          gh release create "$tag" \
+            dist/FlClash-*.apk \
+            dist/FlClash-*-SHA256SUMS \
+            "personal-artifact/Personal-Clash-${tag}-arm64.apk" \
+            --prerelease \
+            --title "Personal Clash ${tag} (V0.2 Android ARM64)" \
+            --notes-file personal-artifact/RELEASE-NOTES.md

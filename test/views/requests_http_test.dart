@@ -464,8 +464,8 @@ void main() {
 
     final row = find.widgetWithText(HttpRequestRow, '/missing');
     expect(row, findsOneWidget);
-    expect(recordLinesIn(tester, row), ['api.test [35 ms]']);
-    expect(find.descendant(of: row, matching: find.text('curl')), findsNothing);
+    expect(recordLinesIn(tester, row), ['api.test [curl] [35 ms]']);
+    expect(find.descendant(of: row, matching: find.text('curl')), findsOneWidget);
     final status = tester.widget<Text>(
       find.descendant(of: row, matching: find.text('404')),
     );
@@ -821,6 +821,27 @@ void main() {
       find.text(currentAppLocalizations.httpCaptureNoHosts),
       findsOneWidget,
     );
+
+    await teardownView(tester);
+  });
+
+  testWidgets('long pressing an HTTP row can filter by app or domain', (
+    tester,
+  ) async {
+    setUpContainer();
+    capture();
+    await pumpHttp(tester, size: _phoneSize);
+
+    final row = find.widgetWithText(HttpRequestRow, '/rewritten');
+    await tester.longPress(row);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(currentAppLocalizations.onlyThisApp));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HttpRequestRow), findsOneWidget);
+    expect(find.text('/rewritten'), findsOneWidget);
+    expect(find.text('/ok'), findsNothing);
 
     await teardownView(tester);
   });

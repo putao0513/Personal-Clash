@@ -1,15 +1,11 @@
-# Personal Clash V0.1 (Android experiment)
+# Personal Clash V0.2 (Android experiment)
 
 Upstream: concord-net/FlClash v0.9.7, commit d488ab617865816df06690b39a98f5a14c9b7f46.
-Concord and prism_ui remain the exact upstream submodule revisions. Retain the upstream GPL-3.0 license and dependency notices. This branch is an independently maintained experimental fork, not an official FlClash release.
+Concord and prism_ui remain the exact upstream submodule revisions. Retain the upstream GPL-3.0 license and dependency notices. This branch (`personal/v0.2`) is an independently maintained experimental fork, not an official FlClash release.
 
-- Android application ID: com.putao0513.personalclash; CI developer APK suffix: .dev.
-- Launcher label and notification channel: Personal Clash. Keep the upstream internal namespace and appName for MethodChannel and subscription User-Agent compatibility.
-- Independent Android URL scheme: personalclash; original import URLs still parse in the app. No desktop URL handler changes.
-- Update repository is this fork; no official release or production signing is configured.
-- HTTP entries display only the existing core-reported process, UID fallback or localized unknown. No domain-based inference; no new decryption hosts or modifications to the VPN, DNS, TLS validation, proxy routing or saved Personal-AdBlock rules.
-- Android ARM64 CI runs analyze and three targeted tests, uses the existing packager, checks package ID, ABI and APK signature, and retains a downloadable artifact. It uses disposable runner debug signing. A later build with a different key cannot update an installed developer APK; export settings before replacing it.
-- Real-device gate: original and fork install side by side, import the existing profile/override/module, switch the VPN deliberately, confirm requests with a known process and unknown fallback and confirm the app's normal core behavior. HTTPS and capture must be enabled explicitly. Do not bypass certificate pinning or trust errors.
-- Next milestone: aggregate actual captured exchanges by process/UID and host; distinguish capture, decryption, rewrites, and visible ad removal. No credential or raw capture logging.
-
-No changes to the upstream repository or Personal-AdBlock repository are intended. No automatic release or signing secrets are used.
+- Android application ID: `com.putao0513.personalclash` (with fixed self-managed release signing configured via GitHub Secrets); `.dev` suffix is only used when no signing keystore is present.
+- Migrating from V0.1 `.dev`: install V0.2 (`com.putao0513.personalclash`) side by side, export/import your profile and settings, verify VPN/MITM behavior, and then uninstall V0.1 `.dev`. All future V0.2+ releases share the same signing key and support direct in-place upgrades and in-app update checks.
+- Independent Android URL scheme: `personalclash`; original import URLs (`clash://`, `clashmeta://`, `flclash://`) still parse in the app.
+- HTTP request list resolves installed Android app labels and icons, supports searching by Chinese/localized app label and UID, and provides long-press filtering (`Only this app` / `Only this domain`).
+- Requests page adds an `App` (`RequestsSegment.apps`) aggregation view combining `ConnectionLog` and `MitmExchangeSummary` per app and domain, distinguishing rule blocks (`REJECT` / `REJECT-DROP`), MITM decryption, HTTP rewrites, and traffic, with one-tap drill-down into Connections or HTTP.
+- Android ARM64 CI caches Flutter, Go, Rust, and Gradle artifacts, runs `dart format`, `flutter analyze`, `test/lint`, targeted unit/widget tests, builds signed `arm64-v8a` APK, and publishes a GitHub Pre-release.

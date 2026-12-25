@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -73,6 +75,8 @@ class HttpSegmentController {
   ProviderSubscription<CoreStatus>? _coreStatusSubscription;
 
   List<MitmExchangeSummary>? _offered;
+  final _resolvedLabels = <String, String>{};
+  final _resolvingPackages = <String>{};
   var _runs = 0;
 
   HttpSegmentController({
@@ -168,6 +172,25 @@ class HttpSegmentController {
     }
     _offered = shown;
     filters.offer(shown);
+    for (final exchange in shown) {
+      final pkg = exchange.app?.process ?? '';
+      if (pkg.isEmpty ||
+          _resolvedLabels.containsKey(pkg) ||
+          !_resolvingPackages.add(pkg)) {
+        continue;
+      }
+      unawaited(
+        _ref
+            .read(appLabelProvider(pkg).future)
+            .then((label) {
+              if (_isMounted() && label != null && label.isNotEmpty) {
+                _resolvedLabels[pkg] = label;
+                feed.updateAppLabels(_resolvedLabels);
+              }
+            })
+            .catchError((Object _) {}),
+      );
+    }
   }
 }
 

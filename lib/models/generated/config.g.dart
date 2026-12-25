@@ -227,6 +227,7 @@ Map<String, dynamic> _$RequestsViewPropsToJson(_RequestsViewProps instance) =>
 
 const _$RequestsSegmentEnumMap = {
   RequestsSegment.connections: 'connections',
+  RequestsSegment.apps: 'apps',
   RequestsSegment.http: 'http',
   RequestsSegment.dns: 'dns',
 };

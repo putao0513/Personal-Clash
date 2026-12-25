@@ -108,6 +108,10 @@ enum HttpField implements RecordField<MitmExchangeSummary> {
     HttpField.app => [
       exchange.app?.process ?? '',
       exchange.app?.processPath ?? '',
+      if (exchange.app?.uid case final uid?) ...[
+        '$uid',
+        currentAppLocalizations.processUid(uid),
+      ],
     ],
   };
 }

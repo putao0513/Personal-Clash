@@ -337,6 +337,17 @@ void main() {
       },
     );
 
+    test('stable falls back to prereleases when no stable release exists', () async {
+      final request = requestAnswering({
+        api: () => json([listed('v1.3.0-pre.2')]),
+      });
+
+      expect(
+        (await request.newestRelease(UpdateChannel.stable))['tag_name'],
+        'v1.3.0-pre.2',
+      );
+    });
+
     test('pre skips a release still uploading its files', () async {
       final request = requestAnswering({
         api: () => json([

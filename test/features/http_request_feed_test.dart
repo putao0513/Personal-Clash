@@ -318,4 +318,27 @@ void main() {
       expect(feed.shown.single.id, 1);
     },
   );
+
+  test(
+    'app labels and UID values are searchable in feed and HttpField.app',
+    () async {
+      final core = _Core()
+        ..put(
+          _exchange(1).copyWith(app: const MitmApp(process: 'com.tencent.mm')),
+        )
+        ..put(_exchange(2).copyWith(app: const MitmApp(uid: 10243)));
+      final feed = HttpRequestFeed();
+      addTearDown(feed.dispose);
+      await feed.read(core.query);
+
+      feed.updateAppLabels({'com.tencent.mm': '微信'});
+      feed.search('微信');
+      expect(feed.shown.single.id, 1);
+
+      feed.search('10243');
+      expect(feed.shown.single.id, 2);
+
+      expect(HttpField.app.valuesOf(feed.items.last), contains('10243'));
+    },
+  );
 }

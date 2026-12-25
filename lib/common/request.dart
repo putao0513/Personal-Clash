@@ -118,11 +118,15 @@ class Request {
     return remote != null && remote > installed ? release : null;
   }
 
-  Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
-    return switch (channel) {
-      UpdateChannel.stable => latestRelease(),
-      UpdateChannel.pre => newestOfAllReleases(),
-    };
+  Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) async {
+    if (channel == UpdateChannel.pre) {
+      return newestOfAllReleases();
+    }
+    try {
+      return await latestRelease();
+    } on Object {
+      return newestOfAllReleases();
+    }
   }
 
   /// `releases/latest` never names a prerelease, so this reads the list. The

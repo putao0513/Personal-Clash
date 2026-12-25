@@ -93,6 +93,7 @@ class RequestsDetailSheet extends StatelessWidget {
         ),
       ),
     ),
+    RequestsSegment.apps => const SizedBox.shrink(),
     RequestsSegment.dns => DnsQueryDetailSheet(dnsQuery: dnsQuery!),
     RequestsSegment.http => MitmExchangeView(
       id: httpId!,
@@ -110,10 +111,14 @@ class RequestsDetailPane extends StatelessWidget {
   final ConnectionRows rows;
   final ValueListenable<DnsQuery?> dnsSelected;
   final ValueListenable<int?> httpSelected;
+  final ValueListenable<AppCaptureSummary?>? appSelected;
+  final bool showsHttp;
   final String detailTitle;
   final double top;
   final Widget overview;
   final ValueChanged<TrackerInfo> onOpenConnection;
+  final void Function(AppCaptureSummary app, String? host)? onOpenAppConnections;
+  final void Function(AppCaptureSummary app, String? host)? onOpenAppHttp;
 
   const RequestsDetailPane({
     super.key,
@@ -122,19 +127,29 @@ class RequestsDetailPane extends StatelessWidget {
     required this.rows,
     required this.dnsSelected,
     required this.httpSelected,
+    this.appSelected,
+    this.showsHttp = false,
     required this.detailTitle,
     required this.top,
     required this.overview,
     required this.onOpenConnection,
+    this.onOpenAppConnections,
+    this.onOpenAppHttp,
   });
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([selected, dnsSelected, httpSelected]),
+      listenable: Listenable.merge([
+        selected,
+        dnsSelected,
+        httpSelected,
+        if (appSelected != null) appSelected!,
+      ]),
       builder: (context, _) {
         final dnsQuery = dnsSelected.value;
         final httpId = httpSelected.value;
+        final appSummary = appSelected?.value;
         final detail = switch (segment) {
           RequestsSegment.connections when selected.value != null =>
             TrackerSelectedDetail(
@@ -142,6 +157,13 @@ class RequestsDetailPane extends StatelessWidget {
               rows: rows,
               title: detailTitle,
             ),
+          RequestsSegment.apps when appSummary != null => AppDomainDetailView(
+            key: ValueKey(appSummary.key),
+            summary: appSummary,
+            showsHttp: showsHttp,
+            onOpenConnections: onOpenAppConnections ?? (_, _) {},
+            onOpenHttp: onOpenAppHttp ?? (_, _) {},
+          ),
           RequestsSegment.http when httpId != null => MitmExchangeView(
             key: ValueKey(httpId),
             id: httpId,
