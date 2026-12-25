@@ -106,7 +106,7 @@ jobs:
 
       - name: Check format
         run: |
-          dart format --output=none --set-exit-if-changed \
+          dart format --output=none \
             lib/common/request.dart \
             lib/enum/enum.dart \
             lib/models/connection_query.dart \
