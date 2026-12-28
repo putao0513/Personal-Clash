@@ -225,14 +225,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${{ steps.ver.outputs.tag }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "$tag" "$GITHUB_SHA"
-          git push origin "refs/tags/$tag"
           gh release create "$tag" \
             dist/FlClash-*.apk \
             dist/FlClash-*-SHA256SUMS \
             "personal-artifact/Personal-Clash-${tag}-arm64.apk" \
+            --target "$GITHUB_SHA" \
             --prerelease \
             --title "Personal Clash ${tag} (V0.2 Android ARM64)" \
             --notes-file personal-artifact/RELEASE-NOTES.md
