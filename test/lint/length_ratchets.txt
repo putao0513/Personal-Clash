@@ -21,7 +21,7 @@ file-lines plugins/prism_ui/test/widgets/segmented_control_test.dart 1064
 file-lines plugins/prism_ui/test/widgets/text_selection_menu_test.dart 916
 file-lines test/common/dialog_test.dart 650
 file-lines test/common/recipe_test.dart 706
-file-lines test/common/request_test.dart 716
+file-lines test/common/request_test.dart 707
 file-lines test/core/api/core_client_test.dart 1549
 file-lines test/core/api/proxy_worker_test.dart 668
 file-lines test/core/controller_test.dart 762
@@ -74,7 +74,7 @@ file-lines test/views/dns_view_test.dart 607
 file-lines test/views/mitm_modules_view_test.dart 1789
 file-lines test/views/proxy_providers_view_test.dart 939
 file-lines test/views/requests_dns_test.dart 1135
-file-lines test/views/requests_http_test.dart 827
+file-lines test/views/requests_http_test.dart 825
 file-lines test/views/requests_test.dart 2843
 file-lines test/views/resources_view_test.dart 682
 file-lines test/views/theme_test.dart 740
