@@ -440,7 +440,7 @@ class _AppDomainSummaryViewState extends ConsumerState<AppDomainSummaryView> {
                   label: l.noData,
                   illustration: NullStatusIllustration.requests,
                 ),
-                child: ListView.builder(
+                child: PrismListView(
                   controller: widget.scrollController,
                   padding: context.listInsets.page(
                     bottom: 16 + context.bottomInset,

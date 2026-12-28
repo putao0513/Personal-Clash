@@ -695,33 +695,13 @@ void main() {
     });
     final url = 'http://127.0.0.1:${server.port}/ping';
     final client = Request();
-
-    await expectLater(
-      client.getTextResponseForUrl(url),
-      throwsA(
-        isA<DioException>().having(
-          (e) => e.response?.statusCode,
-          'statusCode',
-          HttpStatus.badRequest,
-        ),
-      ),
-    );
-
+    final badRequest = throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'statusCode', HttpStatus.badRequest));
+    await expectLater(client.getTextResponseForUrl(url), badRequest);
     final bindingOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
     addTearDown(() => HttpOverrides.global = bindingOverrides);
     expect((await client.getTextResponseForUrl(url)).data, 'ok');
-
     HttpOverrides.global = bindingOverrides;
-    await expectLater(
-      client.getTextResponseForUrl(url),
-      throwsA(
-        isA<DioException>().having(
-          (e) => e.response?.statusCode,
-          'statusCode',
-          HttpStatus.badRequest,
-        ),
-      ),
-    );
+    await expectLater(client.getTextResponseForUrl(url), badRequest);
   });
 }

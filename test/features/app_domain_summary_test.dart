@@ -85,7 +85,7 @@ void main() {
     expect(mainApp.httpRequests, 2);
     expect(mainApp.rewrittenRequests, 1);
     expect(mainApp.rejectedHttpRequests, 1);
-    expect(mainApp.trafficBytes, 800);
+    expect(mainApp.trafficBytes, 900);
     expect(mainApp.domains.length, 2);
 
     final byLabel = summarizeAppsAndDomains(

@@ -476,7 +476,19 @@ class HttpRequestRow extends ConsumerWidget {
       ),
       onPressed: onPressed,
     );
-    final menuItems = [
+    return ContextMenuRegion(
+      menuBuilder: (_) => _menuItems(context, ref, appFilterValue),
+      child: selected ? RecordSelectedRow(child: row) : row,
+    );
+  }
+
+  List<PopupMenuItem> _menuItems(
+    BuildContext context,
+    WidgetRef ref,
+    String appFilterValue,
+  ) {
+    final appLocalizations = context.appLocalizations;
+    return [
       if (onOnlyApp != null && appFilterValue.isNotEmpty)
         PopupMenuItem(
           glyph: AppGlyphs.filter,
@@ -507,9 +519,5 @@ class HttpRequestRow extends ConsumerWidget {
             ref.read(coreHandlerProvider).api.getMitmExchange(exchange.id),
       ),
     ];
-    return ContextMenuRegion(
-      menuBuilder: (_) => menuItems,
-      child: selected ? RecordSelectedRow(child: row) : row,
-    );
   }
 }
