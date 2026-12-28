@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
@@ -472,12 +473,11 @@ class _AppDomainSummaryViewState extends ConsumerState<AppDomainSummaryView> {
 class _AppSummaryLeading extends StatelessWidget implements ListLeadingSpace {
   final String iconId;
   final String fallbackInitial;
-  final double size;
+  static const double size = 40;
 
   const _AppSummaryLeading({
     required this.iconId,
     required this.fallbackInitial,
-    this.size = 40,
   });
 
   @override
@@ -644,21 +644,30 @@ class AppDomainDetailView extends StatelessWidget {
         generateSection(
           title: l.captureOverview,
           items: [
-            DetailRow(title: l.connections, value: '${summary.connections}'),
-            DetailRow(
+            DetailRow.text(
+              title: l.connections,
+              value: '${summary.connections}',
+            ),
+            DetailRow.text(
               title: l.captureBlocked,
               value: '${summary.totalBlocked}',
             ),
-            DetailRow(
+            DetailRow.text(
               title: l.decryption,
               value: '${summary.decryptedConnections}',
             ),
-            DetailRow(title: l.httpRequests, value: '${summary.httpRequests}'),
-            DetailRow(
+            DetailRow.text(
+              title: l.httpRequests,
+              value: '${summary.httpRequests}',
+            ),
+            DetailRow.text(
               title: l.httpRewritten,
               value: '${summary.rewrittenRequests}',
             ),
-            DetailRow(title: l.traffic, value: summary.trafficBytes.traffic.show),
+            DetailRow.text(
+              title: l.traffic,
+              value: summary.trafficBytes.traffic.show,
+            ),
           ],
         ),
         generateSection(

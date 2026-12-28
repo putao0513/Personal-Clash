@@ -54,12 +54,11 @@ MitmExchangeSummary _exchange(
 
 void main() {
   test('merges ConnectionLog and MitmExchangeSummary by app and domain', () {
-    final log = ConnectionLog(100)
-      ..addAll([
-        _tracker(1, chains: const ['REJECT']),
-        _tracker(2, host: 'api.example.com', mitm: true, download: 500),
-        _tracker(3, process: '', uid: 10243, host: 'uid.example.com'),
-      ]);
+    final log = ConnectionLog(100).open([
+      _tracker(1, chains: const ['REJECT']),
+      _tracker(2, host: 'api.example.com', mitm: true, download: 500),
+      _tracker(3, process: '', uid: 10243, host: 'uid.example.com'),
+    ]);
     final exchanges = [
       _exchange(
         10,
@@ -106,12 +105,11 @@ void main() {
   });
 
   test('orders by blocked count and traffic', () {
-    final log = ConnectionLog(100)
-      ..addAll([
-        _tracker(1, process: 'com.heavy', upload: 10000, download: 20000),
-        _tracker(2, process: 'com.ads', chains: const ['REJECT']),
-        _tracker(3, process: 'com.ads', chains: const ['REJECT-DROP']),
-      ]);
+    final log = ConnectionLog(100).open([
+      _tracker(1, process: 'com.heavy', upload: 10000, download: 20000),
+      _tracker(2, process: 'com.ads', chains: const ['REJECT']),
+      _tracker(3, process: 'com.ads', chains: const ['REJECT-DROP']),
+    ]);
 
     final byBlocked = summarizeAppsAndDomains(
       log: log,

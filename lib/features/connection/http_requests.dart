@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/core.dart';
@@ -345,12 +346,11 @@ class HttpRequestList extends ConsumerWidget {
 class _HttpAppLeading extends StatelessWidget implements ListLeadingSpace {
   final String packageName;
   final String method;
-  final double size;
+  static const double size = 40;
 
   const _HttpAppLeading({
     required this.packageName,
     required this.method,
-    this.size = 40,
   });
 
   @override
