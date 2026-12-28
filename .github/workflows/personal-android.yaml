@@ -149,6 +149,9 @@ jobs:
           if [[ -n "$KEYSTORE_BASE64" && -n "$SIGNING_KEY_ALIAS" && -n "$SIGNING_STORE_PASSWORD" && -n "$SIGNING_KEY_PASSWORD" ]]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/keystore.jks
             chmod 600 android/app/keystore.jks
+            if [[ -s android/local.properties ]]; then
+              printf '\n' >> android/local.properties
+            fi
             {
               printf 'keyAlias=%s\n' "$SIGNING_KEY_ALIAS"
               printf 'storePassword=%s\n' "$SIGNING_STORE_PASSWORD"
@@ -176,6 +179,9 @@ jobs:
       - name: Build arm64 APK
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: dart tool/package.dart android --arch arm64 --env pre --tag "${{ steps.ver.outputs.tag }}" -v
 
       - name: Verify APK identity and signature

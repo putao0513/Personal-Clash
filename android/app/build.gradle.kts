@@ -14,13 +14,24 @@ val localProperties = Properties().apply {
 }
 
 val releaseStoreFile = file("keystore.jks")
-val releaseStorePassword = localProperties.getProperty("storePassword")
-val releaseKeyAlias = localProperties.getProperty("keyAlias")
-val releaseKeyPassword = localProperties.getProperty("keyPassword")
+val releaseStorePassword = localProperties.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SIGNING_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = localProperties.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SIGNING_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = localProperties.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SIGNING_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
 val hasReleaseSigning = releaseStoreFile.exists() &&
+    releaseStoreFile.length() > 0 &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+logger.lifecycle(
+    "PersonalClash signing: hasReleaseSigning=$hasReleaseSigning " +
+        "(keystore=${releaseStoreFile.exists()}:${releaseStoreFile.length()}, " +
+        "storePassword=${releaseStorePassword != null}, " +
+        "keyAlias=${releaseKeyAlias != null}, " +
+        "keyPassword=${releaseKeyPassword != null})"
+)
 
 android {
     namespace = "com.follow.clash"
